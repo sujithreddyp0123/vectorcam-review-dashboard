@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { RecordItem, RecordStatus } from "../../../interview/types";
 
-import type { RecordItem, RecordStatus } from "@/app/interview/types";
-
-// Sample dataset. Feel free to extend with more realistic examples.
-let records: RecordItem[] = [
+// In-memory dataset for the interview exercise.
+// Intentional tradeoff: simple and predictable, but resets on server restart.
+const records: RecordItem[] = [
   {
     id: "1",
     name: "Anopheles gambiae ♀",
@@ -78,7 +78,7 @@ let records: RecordItem[] = [
     name: "Anopheles gambiae s.s. ♀",
     status: "approved",
     description:
-      "HLC indoor, Savelugu (Ghana), 15 Mar 2026. PCR confirms s.s.; ELISA positive for human blood meal. Eligible for biting time analysis.",
+      "HLC indoor, Savelugu (Ghana), 15 Mar 2026. PCR confirms s.s.; ELISA positive for human blood meal.",
     note: "Add to vector-human contact dataset (indoor, late evening).",
   },
   {
@@ -98,13 +98,6 @@ let records: RecordItem[] = [
   },
 ];
 
-/*
- * Mock Records API for the interview exercise. This API stores records in
- * memory and supports reading and updating them. Each record has a status
- * and optional note. In-memory persistence means data resets when the
- * server restarts, which is acceptable.
- */
-
 // GET /api/mock/records
 export async function GET() {
   return NextResponse.json(records);
@@ -119,17 +112,20 @@ export async function PATCH(request: NextRequest) {
       status?: RecordStatus;
       note?: string;
     };
+
     const record = records.find((r) => r.id === id);
     if (!record) {
       return NextResponse.json(
         { error: `Record with id ${id} not found.` },
-        { status: 404 },
+        { status: 404 }
       );
     }
+
     if (status) record.status = status;
     if (note !== undefined) record.note = note;
+
     return NextResponse.json(record);
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
 }

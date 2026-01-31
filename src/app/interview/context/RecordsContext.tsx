@@ -1,12 +1,5 @@
 'use client';
 
-/*
- * RecordsContext is the single source of truth for all record data in this
- * interview exercise.  It encapsulates data fetching from the mock API,
- * exposes mutation functions for updating records, and maintains a simple
- * history log of status changes.
- */
-
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { RecordItem, RecordStatus, RecordHistoryEntry } from '../types';
 
@@ -14,114 +7,111 @@ interface RecordsContextValue {
   records: RecordItem[];
   loading: boolean;
   error: string | null;
-  /**
-   * Update a record’s status and/or note. This function calls the mock API
-   * and then updates local state. Errors are set on the context.
-   */
-  updateRecord: (id: string, updates: { status?: RecordStatus; note?: string }) => Promise<void>;
-  /**
-   * Refresh the list of records from the API. Useful after a mutation
-   * or when you need the latest state.
-   */
+  updateRecord: (
+    id: string,
+    updates: { status?: RecordStatus; note?: string },
+    previousStatus?: RecordStatus
+  ) => Promise<void>;
   refresh: () => Promise<void>;
-
-  /**
-   * A log of record updates performed during this session. Each entry
-   * records the record id, previous and new status, optional note and a
-   * timestamp. This can be used to build an audit log or to teach
-   * candidates about derived state.
-   */
   history: RecordHistoryEntry[];
-  /**
-   * Clears the history log.
-   */
   clearHistory: () => void;
 }
 
+// Centralized context so API calls + shared state live in one place
 const RecordsContext = createContext<RecordsContextValue | undefined>(undefined);
 
 export function RecordsProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<RecordItem[]>([]);
-  const [busy, setBusy] = useState<boolean>(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [log, setLog] = useState<RecordHistoryEntry[]>([]);
+  const [records, setRecords] = useState<RecordItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<RecordHistoryEntry[]>([]);
 
-  const loadData = useCallback(async () => {
-    setBusy(true);
-    setErr(null);
+  // Fetching is isolated here so components don’t duplicate loading/error handling
+  const fetchRecords = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const response = await fetch('/api/mock/records');
-      if (!response.ok) {
-        throw new Error(`Failed to load records: ${response.statusText}`);
-      }
-      const incoming = (await response.json()) as RecordItem[];
-      setData(incoming);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setErr(message);
+      const res = await fetch('/api/mock/records');
+      if (!res.ok) throw new Error(`Failed to load: ${res.statusText}`);
+      const data = (await res.json()) as RecordItem[];
+      setRecords(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unknown error');
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    fetchRecords();
+  }, [fetchRecords]);
 
-  const doUpdate = useCallback(async (id: string, updates: { status?: RecordStatus; note?: string }) => {
-    setErr(null);
-    try {
-      const response = await fetch('/api/mock/records', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, ...updates }),
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to update record: ${response.statusText}`);
+  const updateRecord = useCallback(
+    async (
+      id: string,
+      updates: { status?: RecordStatus; note?: string },
+      previousStatus?: RecordStatus
+    ) => {
+      setError(null);
+      try {
+        const res = await fetch('/api/mock/records', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, ...updates }),
+        });
+        if (!res.ok) throw new Error(`Failed to update: ${res.statusText}`);
+
+        const updated = (await res.json()) as RecordItem;
+
+        // Update local state optimistically after a successful PATCH
+        setRecords((prev) => prev.map((r) => (r.id === id ? updated : r)));
+
+        // History relies on previousStatus passed from the UI to avoid stale state reads
+        if (updates.status && previousStatus && previousStatus !== updates.status) {
+          setHistory((prev) => [
+            ...prev,
+            {
+              id,
+              previousStatus,
+              newStatus: updates.status!,
+              note: updates.note,
+              timestamp: new Date().toISOString(),
+            },
+          ]);
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Unknown error';
+        setError(msg);
+        throw e;
       }
-      const updated = (await response.json()) as RecordItem;
-      setData((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+    },
+    []
+  );
 
-      const prevRecord = data.find((r) => r.id === id);
-      if (prevRecord && updates.status && prevRecord.status !== updates.status) {
-        const entry: RecordHistoryEntry = {
-          id,
-          previousStatus: prevRecord.status,
-          newStatus: updates.status,
-          note: updates.note,
-          timestamp: new Date().toISOString(),
-        };
-        setLog((prevHist) => [...prevHist, entry]);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setErr(message);
-      throw error;
-    }
-  }, [data]);
+  const refresh = useCallback(() => fetchRecords(), [fetchRecords]);
 
-  const reLoad = useCallback(async () => {
-    await loadData();
-  }, [loadData]);
+  // Clears only in-memory history (intentional for demo / assessment scope)
+  const clearHistory = useCallback(() => setHistory([]), []);
 
-  const purgeLog = useCallback(() => {
-    setLog([]);
-  }, []);
-
-  const value = {
-    records: data,
-    loading: busy,
-    error: err,
-    updateRecord: doUpdate,
-    refresh: reLoad,
-    history: log,
-    clearHistory: purgeLog,
-  };
-  return <RecordsContext.Provider value={value}>{children}</RecordsContext.Provider>;
+  return (
+    <RecordsContext.Provider
+      value={{
+        records,
+        loading,
+        error,
+        updateRecord,
+        refresh,
+        history,
+        clearHistory,
+      }}
+    >
+      {children}
+    </RecordsContext.Provider>
+  );
 }
 
 export function useRecords() {
   const ctx = useContext(RecordsContext);
-  if (!ctx) throw new Error('useRecords must be used within a RecordsProvider');
+  if (!ctx) throw new Error('useRecords must be used within RecordsProvider');
   return ctx;
 }

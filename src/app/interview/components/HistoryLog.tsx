@@ -1,15 +1,9 @@
-import { useRecords } from "../context/RecordsContext";
-import { Button } from "@/components/ui/button";
+import { useRecords } from '../context/RecordsContext';
+import { Button } from '@/components/ui/button';
 
-/**
- * History log renders a chronological, scrollable list of status changes
- * captured during the current session by the RecordsContext. Each entry shows
- * the record id, a human‑readable timestamp, the previous → new status, and an
- * optional reviewer note to aid traceability. A Clear action is provided to
- * reset the in‑memory log.
- */
 export default function HistoryLog() {
   const { history, clearHistory } = useRecords();
+  const newestFirst = [...history].reverse();
   return (
     <div className="space-y-3 mt-6">
       <div className="flex items-center justify-between">
@@ -23,9 +17,9 @@ export default function HistoryLog() {
       {history.length === 0 ? (
         <p className="text-muted-foreground text-sm">No status changes yet.</p>
       ) : (
-        <ul className="space-y-2 max-h-60 overflow-y-auto pr-2">
-          {history.map((entry, idx) => (
-            <li key={idx} className="text-sm border rounded-md p-2 bg-card">
+        <ul className="space-y-2 max-h-60 overflow-y-auto pr-2" aria-label="Status change log">
+          {newestFirst.map((entry, idx) => (
+            <li key={`${entry.id}-${entry.timestamp}-${idx}`} className="text-sm border rounded-md p-2 bg-card">
               <div className="flex justify-between items-center">
                 <span className="font-medium">Record {entry.id}</span>
                 <span className="text-xs text-muted-foreground">

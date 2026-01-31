@@ -1,7 +1,6 @@
-"use client";
+'use client';
 
-import { useState } from "react";
-
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -9,93 +8,145 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectTrigger,
   SelectContent,
   SelectItem,
   SelectValue,
-} from "@/components/ui/select";
+} from '@/components/ui/select';
+import { useRecords } from '../context/RecordsContext';
+import type { RecordItem, RecordStatus } from '../types';
 
-import type { RecordItem, RecordStatus } from "../types";
-
-interface RecordDetailDialogProps {
+type Props = {
   record: RecordItem;
   onClose: () => void;
+};
+
+const STATUS_OPTIONS: RecordStatus[] = [
+  'pending',
+  'approved',
+  'flagged',
+  'needs_revision',
+];
+
+// Centralized rule so validation logic stays consistent and readable
+function needsNote(status: RecordStatus): boolean {
+  return status === 'flagged' || status === 'needs_revision';
 }
 
-/**
- * RecordDetailDialog allows reviewers to inspect a specimen’s details and
- * update its status and accompanying note in a focused modal flow. Review
- * actions are performed via the Status dropdown, while the note captures
- * rationale or extra context for the change.
- */
-export default function RecordDetailDialog({
-  record,
-  onClose,
-}: RecordDetailDialogProps) {
+export default function RecordDetailDialog({ record, onClose }: Props) {
+  const { updateRecord } = useRecords();
+
+  // Local form state: initialized from record but owned by the dialog
   const [status, setStatus] = useState<RecordStatus>(record.status);
-  const [note, setNote] = useState<string>(record.note ?? "");
-  const statusOptions: RecordStatus[] = [
-    "pending",
-    "approved",
-    "flagged",
-    "needs_revision",
-  ];
+  const [note, setNote] = useState(record.note ?? '');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const handleSave = async () => {
+    setValidationError(null);
+    setSaveError(null);
+
+    // Guardrail: prevent invalid state from ever reaching the API
+    if (needsNote(status) && !note.trim()) {
+      setValidationError('A note is required for Flagged or Needs Revision.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateRecord(
+        record.id,
+        { status, note: note.trim() || undefined },
+        record.status // pass previousStatus explicitly for accurate history tracking
+      );
+      setSaved(true);
+      setTimeout(() => onClose(), 600);
+    } catch {
+      setSaveError('Save failed. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle className="text-base sm:text-lg tracking-tight">
-            {record.name}
-          </DialogTitle>
-          <DialogDescription className="text-xs sm:text-sm">
-            {record.description}
-          </DialogDescription>
+          <DialogTitle>{record.name}</DialogTitle>
+          <DialogDescription>{record.description}</DialogDescription>
         </DialogHeader>
+
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Status</label>
+            <label htmlFor="status" className="block text-sm font-medium mb-1">
+              Status
+            </label>
             <Select
               value={status}
-              onValueChange={(value) => setStatus(value as RecordStatus)}
+              onValueChange={(v) => setStatus(v as RecordStatus)}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="status" className="w-full">
                 <SelectValue placeholder="Select status" />
               </SelectTrigger>
               <SelectContent>
-                {statusOptions.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {option}
+                {STATUS_OPTIONS.map((opt) => (
+                  <SelectItem key={opt} value={opt}>
+                    {opt.replace('_', ' ')}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
+
           <div>
-            <label className="block text-sm font-medium mb-1">
+            <label htmlFor="note" className="block text-sm font-medium mb-1">
               Reviewer note
+              {(status === 'flagged' || status === 'needs_revision') && (
+                <span className="text-destructive ml-1">*</span>
+              )}
             </label>
+
             <Textarea
+              id="note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Add a note..."
               className="min-h-24"
+              aria-invalid={!!validationError}
             />
-            <p className="mt-1 text-xs text-muted-foreground">
-              Notes help other reviewers understand decisions.
-            </p>
+
+            {validationError && (
+              <p className="text-sm text-destructive mt-1" role="alert">
+                {validationError}
+              </p>
+            )}
+            {saveError && (
+              <p className="text-sm text-destructive mt-1" role="alert">
+                {saveError}
+              </p>
+            )}
+            {saved && (
+              <p className="text-sm text-green-600 dark:text-green-400 mt-1">
+                Saved.
+              </p>
+            )}
           </div>
         </div>
-        <DialogFooter className="mt-6">
-          <Button variant="secondary" onClick={() => onClose()}>
+
+        <DialogFooter>
+          <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          <Button variant="default">Save</Button>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? 'Saving...' : 'Save'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
