@@ -112,7 +112,7 @@ The focus was on clarifying responsibilities, fixing state-flow bugs, and implem
     - record id
     - timestamp
     - previous → new status
-    - note (if present)
+    - note
   - Clearing the log clears only in-memory entries
   - README documents how large histories would be handled in production
 
@@ -139,7 +139,7 @@ Data resets whenever the server restarts.
 
 ---
 
-## Phase 1 – Analyse & Refactor (Original prompt)
+## Phase 1 – Analyse & Refactor
 
 The code in the interview module is intentionally messy. It mixes concerns, uses inconsistent naming, and places logic in awkward locations.  
 The task is to reason about the code, untangle it, and create a clean, maintainable architecture.
@@ -152,7 +152,7 @@ Key pieces include:
 
 ---
 
-## Phase 2 – Extend & Design (Original prompt)
+## Phase 2 – Extend & Design 
 
 The prompt asks for implementing review actions, filtering, summary counts, and history tracking using the existing dialog and mock API, with optional extensions such as pagination and optimistic concurrency.
 
@@ -174,4 +174,4 @@ The focus was on readability, validation feedback, and predictable interactions.
 
 ---
 
-**Goal:** demonstrate clear reasoning, good software design, and thoughtful tradeoffs — not over-engineering.
+
